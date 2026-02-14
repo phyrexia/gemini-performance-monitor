@@ -6,6 +6,7 @@ A robust, lightweight performance monitoring tool for Google Gemini models. This
 
 - **Multi-Model Benchmarking**: Test multiple Gemini models in a single run.
 - **Speed & Latency Metrics**: Real-time measurement of Tokens Per Second (TPS) and Round Trip Time (RTT).
+- **Full JSON Logging**: Captures and stores full request and response API payloads in SQLite.
 - **Cost Estimation**: Automatic cost calculation based on the latest Gemini pricing (Feb 2026).
 - **Visual Reports**: Generate professional PNG charts comparing performance metrics.
 - **Smart Caching**: Detects recent tests to save on API usage and time.
