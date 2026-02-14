@@ -1,0 +1,23 @@
+# Gemini Performance Monitor Enhancement
+
+Enhancing the existing [google.py](file:///Users/gggp/Code/QRcodes/google.py) script to support model discovery and standardized benchmarking.
+
+## Proposed Changes
+
+### [QRcodes Component](file:///Users/gggp/Code/QRcodes)
+
+#### [MODIFY] [google.py](file:///Users/gggp/Code/QRcodes/google.py)
+- Add `list_available_models` method to `GeminiProxy` to fetch and filter models with `generateContent` support.
+- Add `run_benchmark` method to execute a specific prompt across multiple models.
+- Update the `if __name__ == "__main__":` block to demonstrate listing models and running the specific "100 tokens story" prompt.
+- Improve error handling for API calls.
+
+## Verification Plan
+
+### Automated Tests
+- Run the script locally to confirm it lists models.
+- Run the benchmark with a dummy/sample prompt.
+
+### Manual Verification
+- Verify the SQLite database updates correctly with new entries.
+- Check the printed output for latency and throughput metrics.

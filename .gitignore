@@ -1,0 +1,5 @@
+apikey.txt
+llm_performance.db
+__pycache__/
+*.pyc
+.env
