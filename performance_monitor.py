@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import sqlite3
+import json
 from datetime import datetime
 
 # Packages must be installed in the current environment to avoid binary compatibility issues (grpcio).
@@ -45,7 +46,7 @@ class GeminiProxy:
         self._init_db()
 
     def _init_db(self):
-        """Creates the logs table if it doesn't exist."""
+        """Creates the logs table if it doesn't exist and migrates columns."""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute('''
                 CREATE TABLE IF NOT EXISTS model_logs (
@@ -58,9 +59,19 @@ class GeminiProxy:
                     input_tokens INTEGER,
                     output_tokens INTEGER,
                     tokens_per_sec REAL,
-                    cost_usd REAL
+                    cost_usd REAL,
+                    request_json TEXT,
+                    response_json TEXT
                 )
             ''')
+            # Check for new columns and add them if missing
+            cursor = conn.cursor()
+            cursor.execute("PRAGMA table_info(model_logs)")
+            columns = [column[1] for column in cursor.fetchall()]
+            if "request_json" not in columns:
+                conn.execute("ALTER TABLE model_logs ADD COLUMN request_json TEXT")
+            if "response_json" not in columns:
+                conn.execute("ALTER TABLE model_logs ADD COLUMN response_json TEXT")
 
     def _calculate_cost(self, model: str, input_t: int, output_t: int) -> float:
         """Calculates cost based on processed tokens, searching for the best match."""
@@ -96,11 +107,18 @@ class GeminiProxy:
         # Latency: Total Round Trip Time (from request start to full response received)
         start_time = time.perf_counter()
         
+        config = {'temperature': temperature}
+        request_payload = {
+            "model": model_id,
+            "contents": prompt,
+            "config": config
+        }
+
         # Call execution with the SDK
         response = self.client.models.generate_content(
             model=model_id,
             contents=prompt,
-            config={'temperature': temperature}
+            config=config
         )
         
         end_time = time.perf_counter()
@@ -115,9 +133,17 @@ class GeminiProxy:
         tps = out_tokens / latency if latency > 0 else 0
         cost = self._calculate_cost(model_id, in_tokens, out_tokens)
 
+        # Serialize payloads
+        req_json = json.dumps(request_payload)
+        # The new SDK response objects often have a way to export to dict/json
+        try:
+            resp_json = response.model_dump_json()
+        except AttributeError:
+            resp_json = str(response)
+
         # Log to DB
         self._log_to_db(
-            model_id, prompt, response.text, latency, in_tokens, out_tokens, tps, cost
+            model_id, prompt, response.text, latency, in_tokens, out_tokens, tps, cost, req_json, resp_json
         )
 
         return {
@@ -240,13 +266,13 @@ class GeminiProxy:
         print(f"   (Included {len(models)} models in the chart)")
         plt.close()
 
-    def _log_to_db(self, model, prompt, resp, latency, in_t, out_t, tps, cost):
+    def _log_to_db(self, model, prompt, resp, latency, in_t, out_t, tps, cost, req_json=None, resp_json=None):
         with sqlite3.connect(self.db_path) as conn:
             conn.execute('''
                 INSERT INTO model_logs 
-                (timestamp, model_name, prompt, full_response, latency_seconds, input_tokens, output_tokens, tokens_per_sec, cost_usd)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (datetime.now().isoformat(), model, prompt, resp, latency, in_t, out_t, tps, cost))
+                (timestamp, model_name, prompt, full_response, latency_seconds, input_tokens, output_tokens, tokens_per_sec, cost_usd, request_json, response_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (datetime.now().isoformat(), model, prompt, resp, latency, in_t, out_t, tps, cost, req_json, resp_json))
 
 # --- Example Usage ---
 def load_api_key():
